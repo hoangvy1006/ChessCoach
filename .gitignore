@@ -1,0 +1,22 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.local
+
+# TypeScript / Vite caches
+tsconfig.tsbuildinfo
+.vite/
+
+# Temporary bundles produced by npm scripts
+scripts/.*.mjs
+
+# Graphify output (regenerate with: python -m graphify .)
+graphify-out/
+
+# Local tool folders
+.freebuff/
+.cloud-attachments/
+
+# OS files
+.DS_Store
+Thumbs.db
