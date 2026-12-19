@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { VERDICT_META } from '../lib/coach';
 import { formatDate, normalizeProgress } from '../lib/storage';
+import { downloadText } from '../lib/download';
 import type { ProgressState, Verdict, VerdictCounts } from '../lib/types';
 
 type Props = {
@@ -56,28 +57,25 @@ export default function ProgressPage({ progress, lessonsTotal, onRename, onOpenA
   }
 
   function exportBackup() {
-    const blob = new Blob([JSON.stringify(progress, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `coach-co-sao-luu-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadText(
+      `coach-co-sao-luu-${new Date().toISOString().slice(0, 10)}.json`,
+      JSON.stringify(progress, null, 2),
+      'application/json',
+    );
     setBackupMsg({ type: 'ok', text: `Đã tải bản sao lưu (${progress.games.length} ván, ${lessonsDone} bài học).` });
   }
 
   async function importBackup(file: File) {
     try {
       const parsed = normalizeProgress(JSON.parse(await file.text()));
-      if (!parsed.games.length && !Object.keys(parsed.lessons).length && parsed.playerName === 'Người chơi') {
+      const lessons = Object.keys(parsed.lessons).length;
+      if (!parsed.games.length && !lessons && parsed.playerName === 'Người chơi') {
         setBackupMsg({ type: 'err', text: 'Tệp không giống bản sao lưu của Coach Cờ.' });
         return;
       }
-      if (!window.confirm(`Thay dữ liệu hiện tại bằng bản sao lưu (${parsed.games.length} ván, ${Object.keys(parsed.lessons).length} bài học)?`)) return;
+      if (!window.confirm(`Thay dữ liệu hiện tại bằng bản sao lưu (${parsed.games.length} ván, ${lessons} bài học)?`)) return;
       onImport(parsed);
-      setBackupMsg({ type: 'ok', text: `Đã khôi phục: ${parsed.games.length} ván, ${Object.keys(parsed.lessons).length} bài học.` });
+      setBackupMsg({ type: 'ok', text: `Đã khôi phục: ${parsed.games.length} ván, ${lessons} bài học.` });
     } catch {
       setBackupMsg({ type: 'err', text: 'Không đọc được tệp sao lưu. Hãy chọn tệp .json đã tải từ Coach Cờ.' });
     }
@@ -182,7 +180,6 @@ export default function ProgressPage({ progress, lessonsTotal, onRename, onOpenA
       <div className="card">
         <div className="card-head">
           <h2 className="card-title">Ván gần đây</h2>
-          {/* total games */}
           <span className="muted small">{total} ván</span>
         </div>
         {total === 0 ? (

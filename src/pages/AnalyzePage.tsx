@@ -9,6 +9,7 @@ import { moodForVerdict, summarySpeech } from '../lib/coachSpeech';
 import { analyzePosition } from '../lib/engine';
 import { MATE_BASE, VERDICT_META, evalToWhiteCp, formatScore, reviewGame, viSan } from '../lib/coach';
 import { formatDate } from '../lib/storage';
+import { downloadText } from '../lib/download';
 import type {
   Arrow,
   Color,
@@ -210,7 +211,6 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
 
   type ReviewInput = {
     id: string | null;
-    record?: GameRecord;
     title: string;
     resultText: string;
     outcome: 'win' | 'loss' | 'draw' | null;
@@ -307,7 +307,6 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
     const { positions, turns } = buildFromMoves(moves);
     void runReview({
       id: rec.id,
-      record: rec,
       title: `${rec.botName} (${rec.botElo})`,
       resultText: resultLabel(rec),
       outcome: rec.result,
@@ -326,15 +325,8 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
   }
 
   function closeGame() {
-    runIdRef.current++;
-    abortRef.current?.abort();
-    setLoaded(null);
-    setAnalyses(null);
-    setSummary(null);
-    setEvals([]);
-    setRunning(false);
+    closeGameSilently();
     setError(null);
-    onSelect(null);
   }
 
   function importPgnText(raw: string) {
@@ -373,15 +365,9 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
     });
   }
 
-  function importPgn() {
-    importPgnText(pgnText);
-  }
-
   async function loadPgnFile(file: File) {
     try {
-      const text = await file.text();
-      setPgnText(text);
-      importPgnText(text);
+      importPgnText(await file.text());
     } catch {
       setError('Không đọc được tệp PGN.');
     }
@@ -425,15 +411,7 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
       showNotice('Không tạo được PGN.');
       return;
     }
-    const blob = new Blob([text], { type: 'application/x-chess-pgn' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'coach-co-van-dau.pgn';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadText('coach-co-van-dau.pgn', text, 'application/x-chess-pgn');
     showNotice('Đã tải tệp PGN.');
   }
 
@@ -702,7 +680,7 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
                 <option value="w">Trắng</option>
                 <option value="b">Đen</option>
               </select>
-              <button className="btn btn-green" onClick={importPgn}>
+              <button className="btn btn-green" onClick={() => importPgnText(pgnText)}>
                 Phân tích PGN
               </button>
               <button className="btn btn-soft" onClick={() => pgnFileRef.current?.click()}>

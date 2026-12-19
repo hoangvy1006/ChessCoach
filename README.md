@@ -5,7 +5,7 @@ Mọi dữ liệu (ván đã chơi, kết quả phân tích, tiến độ bài h
 
 ## Tính năng
 
-- **Chơi (Play)** — đấu với máy 6 cấp độ (khoảng 400–2000 Elo), chọn cầm Trắng/Đen, bàn cờ kéo–thả hoặc bấm để đi, gợi ý trực tiếp từ Coach, thanh đánh giá, nhập thành, phong cấp, đầu hàng, cầu hoà, xem lại ván và lưu vào lịch sử.
+- **Chơi (Play)** — đấu với máy 6 cấp độ (khoảng 400 đến 2500+ Elo), chọn cầm Trắng/Đen, bàn cờ kéo–thả hoặc bấm để đi, gợi ý trực tiếp từ Coach, thanh đánh giá, nhập thành, phong cấp, đầu hàng, cầu hoà, xem lại ván và lưu vào lịch sử.
 - **Phân tích (Analyze)** — tự động rà soát từng nước bằng Stockfish 19 Lite (WASM) ở chế độ Nhanh hoặc Sâu, xếp loại kiểu Chess.com (Brilliant, Great, Best, Excellent, Good, Inaccuracy, Mistake, Blunder, Book, Forced), thống kê độ chính xác, biểu đồ đánh giá, mũi tên nước tốt nhất, nhận xét của Coach, nhập PGN (dán hoặc chọn tệp `.pgn`), sao chép / tải PGN, xem nhanh một thế cờ bằng FEN.
 - **Bài học (Learn)** — 10 bài tương tác theo 3 chương (Nhập môn, Chiến thuật, Tàn cuộc) với 18 bài tập tìm nước đi; Coach nhận xét ngay khi bạn đi đúng hoặc sai, có gợi ý.
 - **Tiến độ (Progress)** — thống kê ván đã chơi, tỉ lệ thắng, độ chính xác, biểu đồ điểm, phân bố xếp loại nước đi, lịch sử ván (tối đa 300 ván), đổi tên hiển thị, sao lưu / khôi phục dữ liệu dạng JSON, xoá dữ liệu trên máy.
@@ -74,14 +74,3 @@ python -m graphify . --update
 ```
 
 Kết quả nằm trong `graphify-out/` (không đưa vào git).
-
-<!-- graphify:start -->
-## Graphify (MANDATORY WHEN INSTALLED)
-
-- For EVERY repository or codebase task, if Graphify is installed and available through `python -m graphify`, use it before inspecting or searching source files. When available, this is mandatory, not optional.
-- From the repository root, run a focused Graphify command first: `python -m graphify query "<question>" --budget 800`, or use `path`, `explain`, `affected`, or `check-update` when more appropriate.
-- Use Graphify to identify relevant files, symbols, and relationships before using `rg`, `fd`, or broad file reads. Keep subsequent reads narrowly scoped.
-- If a query returns no matching nodes, retry with exact file or symbol names. If the graph is missing or stale, build or update it with Graphify before continuing.
-- Do not skip Graphify for small coding tasks when it is installed; at minimum, run a focused query or `check-update` first.
-- If Graphify is not installed or unavailable, continue with the normal repository tools and do not install it unless the user asks.
-<!-- graphify:end -->

@@ -146,7 +146,7 @@ export default function Board({
     const sq = squareFromPoint(e.clientX, e.clientY);
     if (!sq) return;
     // Clicking a reachable square moves the selected piece.
-    if (selected && sq !== selected && targets.has(sq)) {
+    if (selected && targets.has(sq)) {
       e.preventDefault();
       tryMove(selected, sq);
       return;

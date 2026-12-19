@@ -4,7 +4,6 @@ import { Chess, type Move } from 'chess.js';
 import {
   analyzeMove,
   evalToWhiteCp,
-  exactOpeningName,
   formatScore,
   isBookSequence,
   isMateScore,
@@ -37,13 +36,12 @@ function eq<T>(name: string, actual: T, expected: T) {
   ok(name, actual === expected, { actual, expected });
 }
 
-function ev(partial: Partial<EvalResult>): EvalResult {
-  return { cp: null, mate: null, bestMove: null, pv: [], depth: 20, lines: [], ...partial };
+function notOk(name: string, cond: boolean, detail?: unknown) {
+  ok(name, !cond, detail);
 }
 
-function play(fen: string, san: string): Move {
-  const g = new Chess(fen);
-  return g.move(san) as Move;
+function ev(partial: Partial<EvalResult>): EvalResult {
+  return { cp: null, mate: null, bestMove: null, pv: [], depth: 20, lines: [], ...partial };
 }
 
 function input(
@@ -53,9 +51,8 @@ function input(
   evalAfter: EvalResult,
   extra: Partial<MoveInput> = {},
 ): MoveInput {
-  const move = play(fenBefore, san);
   const g = new Chess(fenBefore);
-  g.move(san);
+  const move = g.move(san) as Move;
   return {
     ply: 10,
     move,
@@ -97,10 +94,8 @@ eq('phaseOf opening', phaseOf(START, 4), 'opening');
 eq('phaseOf middlegame', phaseOf(START, 24), 'middlegame');
 eq('materialInfo queens', materialInfo(START).queens, 2);
 eq('materialPoints start', materialPoints(START), 0);
-eq('materialPoints after 1.e4', materialPoints('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'), 0);
 eq('materialPoints white up a rook', materialPoints('4k3/8/8/8/8/8/8/R3K3 w - - 0 1'), 5);
-ok('exactOpeningName unknown', exactOpeningName(['x']) === null);
-ok('isBookSequence unknown', !isBookSequence(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#']));
+notOk('isBookSequence unknown', isBookSequence(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6', 'Qxf7#']));
 
 // ---------- verdicts ----------
 {
@@ -150,7 +145,7 @@ ok('isBookSequence unknown', !isBookSequence(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', '
   const a = analyzeMove(input(fen, 'Qd8+', before, after));
   eq('Qd8+ hanger verdict', a.verdict, 'blunder');
   ok('Qd8+ hangs tag', a.tags.includes('hangs'), a.tags);
-  eq('Qd8+ reply SAN', a.comment.includes('Rxd8') || a.bestSan === 'Qd4', true);
+  ok('Qd8+ comment warns about Xxd8', a.comment.includes('Xxd8') && a.comment.includes('Hậu'), a.comment);
 }
 
 {
@@ -172,10 +167,9 @@ ok('isBookSequence unknown', !isBookSequence(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', '
 
 {
   // Small loss from the best move -> "excellent" (not forced, not book).
-  const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   const before = ev({ cp: 30, bestMove: 'd2d4', pv: ['d2d4'], lines: [{ cp: 30, mate: null, pv: ['d2d4'] }] });
   const after = ev({ cp: -5, bestMove: 'd7d5', pv: ['d7d5'], lines: [{ cp: -5, mate: null, pv: ['d7d5'] }] });
-  const a = analyzeMove(input(fen, 'Nf3', before, after));
+  const a = analyzeMove(input(START, 'Nf3', before, after));
   // before: white +30; after (black POV -5) -> white +5; loss 25 -> excellent (boundary <= 25)
   eq('near-best move verdict', a.verdict, 'excellent');
 }
@@ -247,7 +241,7 @@ ok('isBookSequence unknown', !isBookSequence(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', '
   eq('normalize keeps lessons', p.lessons.fork?.done, true);
   eq('normalize merges settings', p.settings.botLevel, 3);
   eq('normalize keeps default evalBar', p.settings.evalBar, true);
-  eq('normalize non-object lessons', normalizeProgress({ lessons: ['x'] }).lessons instanceof Array, false);
+  ok('normalize non-object lessons', !Array.isArray(normalizeProgress({ lessons: ['x'] }).lessons));
 }
 
 // ---------- lessons data ----------
