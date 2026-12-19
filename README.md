@@ -65,6 +65,12 @@ scripts/
 - Bàn cờ và quân cờ vẽ bằng ký tự Unicode kết hợp CSS, hỗ trợ kéo–thả bằng chuột và cảm ứng (Pointer Events).
 - Chế độ phân tích Sâu dùng nhiều thời gian hơn mỗi nước; khi thẻ trình duyệt bị ẩn, quá trình rà soát tạm dừng và tự chạy tiếp khi bạn quay lại.
 
+## Giấy phép
+
+Ứng dụng có kèm engine [Stockfish](https://stockfishchess.org/) 19 Lite (`public/engine/stockfish-19-lite-single.js` và `.wasm`), lấy từ gói npm [`stockfish`](https://github.com/nmrugg/stockfish.js). Stockfish được phát hành theo **Giấy phép Công cộng GNU phiên bản 3 (GPLv3)**; toàn văn giấy phép nằm ở [`public/engine/COPYING.txt`](public/engine/COPYING.txt) và được đưa vào bản build cùng engine. Mã nguồn Stockfish: <https://github.com/official-stockfish/Stockfish>.
+
+Khi phát hành hoặc chia sẻ bản build, hãy giữ nguyên tệp `COPYING.txt` và ghi chú này.
+
 ## Graphify
 
 Repository có cấu hình Graphify (xem `AGENTS.md`, `.graphifyignore`). Đồ thị được tạo lại bằng:

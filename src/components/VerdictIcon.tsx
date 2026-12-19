@@ -7,6 +7,7 @@ const TEXT_ICON: Partial<Record<Verdict, string>> = {
   inaccuracy: '?!',
   mistake: '?',
   blunder: '??',
+  miss: '✕',
   forced: '→',
 };
 
@@ -46,19 +47,24 @@ function Glyph({ verdict }: { verdict: Verdict }) {
   }
 }
 
-type Props = { verdict: Verdict; size?: number };
+/** `size` in pixels, or 'fluid' to fill the parent (the parent must be a size container, see .move-badge). */
+type Props = { verdict: Verdict; size?: number | 'fluid' };
 
 /** Colored circular badge with the Chess.com-style move icon. */
 export default function VerdictIcon({ verdict, size = 24 }: Props) {
   const meta = VERDICT_META[verdict];
   const dark = DARK_INK.includes(verdict);
   const text = TEXT_ICON[verdict];
-  const svgSize = Math.round(size * 0.62);
+  const fontRatio = text === '!!' ? 0.4 : 0.56;
+  const fluid = size === 'fluid';
+  const box = fluid ? '100%' : size;
+  const svgSize = fluid ? '62%' : Math.round(size * 0.62);
+  const fontSize = fluid ? `${fontRatio * 100}cqw` : Math.round(size * fontRatio);
   return (
     <span
       className={`v-icon ${dark ? 'v-dark' : ''} ${text === '!!' ? 'v-snug' : ''}`}
       title={meta.vi}
-      style={{ width: size, height: size, background: meta.color, color: dark ? '#24211e' : '#fff', fontSize: Math.round(size * (text === '!!' ? 0.4 : 0.56)) }}
+      style={{ width: box, height: box, background: meta.color, color: dark ? '#24211e' : '#fff', fontSize }}
     >
       {text ? (
         text

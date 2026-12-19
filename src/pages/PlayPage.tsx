@@ -5,6 +5,8 @@ import EvalBar from '../components/EvalBar';
 import CoachSpeech from '../components/CoachSpeech';
 import VerdictIcon from '../components/VerdictIcon';
 import { BulbIcon, FlipIcon } from '../components/Icons';
+import CoachPicker from '../components/CoachPicker';
+import { coachReaction, useCoach } from '../lib/coaches';
 import { moodForVerdict, type CoachMood } from '../lib/coachSpeech';
 import { BOT_LEVELS, START_FEN, analyzePosition, botEngine } from '../lib/engine';
 import { VERDICT_META, analyzeMove, evalToWhiteCp, exactOpeningName, viSan } from '../lib/coach';
@@ -22,6 +24,7 @@ type LiveFeedback = {
   comment: string;
   arrows: Arrow[];
   bestViSan: string | null;
+  to: string;
 };
 
 type GameOver = { record: GameRecord; title: string; sub: string };
@@ -47,6 +50,7 @@ function buildPgn(moves: Move[]): string {
 }
 
 export default function PlayPage({ settings, playerName, updateSettings, saveGame, onAnalyze }: Props) {
+  const coach = useCoach();
   const [phase, setPhase] = useState<'setup' | 'playing'>('setup');
   const [sideSel, setSideSel] = useState<'w' | 'b' | 'random'>(settings.side);
   const [levelSel, setLevelSel] = useState<number>(settings.botLevel);
@@ -77,6 +81,8 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
     thinking: false,
     abort: null as AbortController | null,
     before: null as null | { fen: string; promise: Promise<EvalResult | null> },
+    /** Last analyzed position after the player's move (= before the bot's reply), for "Miss" detection. */
+    lastAfter: null as null | { fen: string; result: EvalResult },
   });
 
   const fen = positions[positions.length - 1];
@@ -238,6 +244,9 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
     if (cur.session !== session) return;
     setAnalyzing(false);
     if (!eb || !ea) return;
+    const fenBeforeOpp = plyIndex >= 2 ? cur.positions[plyIndex - 2] : null;
+    const evalPrev = cur.lastAfter && fenBeforeOpp && cur.lastAfter.fen === fenBeforeOpp ? cur.lastAfter.result : null;
+    cur.lastAfter = { fen: newFen, result: ea };
     const isBook = plyIndex <= 12 && exactOpeningName(sansUpTo) !== null;
     const a = analyzeMove({
       ply: plyIndex,
@@ -250,10 +259,11 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
       onlyMove,
       openingName: isBook ? exactOpeningName(sansUpTo) : null,
       prevTo,
+      evalPrev,
     });
     setEvalScore(a.scoreAfter);
     const arrows: Arrow[] = [];
-    const severe = a.verdict === 'inaccuracy' || a.verdict === 'mistake' || a.verdict === 'blunder';
+    const severe = a.verdict === 'inaccuracy' || a.verdict === 'mistake' || a.verdict === 'blunder' || a.verdict === 'miss';
     if (a.verdict !== 'book' && a.verdict !== 'forced') {
       arrows.push({ from: a.from, to: a.to, color: VERDICT_META[a.verdict].color });
     }
@@ -262,7 +272,7 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
         arrows.unshift({ from: a.bestUci.slice(0, 2), to: a.bestUci.slice(2, 4), color: '#81b64c' });
       }
     }
-    setLive({ ply: plyIndex, verdict: a.verdict, viSan: a.viSan, comment: a.comment, arrows, bestViSan: severe ? a.bestViSan : null });
+    setLive({ ply: plyIndex, verdict: a.verdict, viSan: a.viSan, comment: a.comment, arrows, bestViSan: severe ? a.bestViSan : null, to: a.to });
     setVerdicts((prev) => ({ ...prev, [plyIndex]: a.verdict }));
   }
 
@@ -413,6 +423,12 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
       ? live.arrows
       : [];
 
+  // Badge on the player's last analyzed move, while that piece is still standing where it landed.
+  const moveBadge =
+    settings.coachLive && live && moves[live.ply - 1]?.to === live.to && moves.slice(live.ply).every((m) => m.from !== live.to && m.to !== live.to)
+      ? { square: live.to, verdict: live.verdict }
+      : null;
+
   const movePairs: { no: number; white?: Move; black?: Move; wPly: number; bPly: number }[] = [];
   for (let i = 0; i < moves.length; i += 2) {
     movePairs.push({ no: i / 2 + 1, white: moves[i], black: moves[i + 1], wPly: i + 1, bPly: i + 2 });
@@ -474,7 +490,10 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
           · Nước {Math.ceil(live.ply / 2)}: {live.viSan}
         </span>
       </div>
-      <p className="bubble-text">{live.comment}</p>
+      <p className="bubble-text">
+        <span className="bubble-reaction">{coachReaction(coach, live.verdict, live.ply)} </span>
+        {live.comment}
+      </p>
       {live.bestViSan && (
         <div className="bubble-best">
           Nước tốt nhất: <b>{live.bestViSan}</b>
@@ -541,6 +560,7 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
                 onMove={onUserMove}
                 lastMove={playing ? lastMove : null}
                 arrows={playing ? arrows : []}
+                moveBadge={playing ? moveBadge : null}
               />
             </div>
           </div>
@@ -608,6 +628,10 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
                   ))}
                 </div>
               </div>
+              <div className="field">
+                <div className="field-label">Huấn luyện viên</div>
+                <CoachPicker compact value={coach.id} onChange={(coachId) => updateSettings({ coachId })} />
+              </div>
               <button className="btn btn-green btn-big" onClick={() => startGame(sideSel, levelSel)}>
                 Bắt đầu chơi
               </button>
@@ -621,7 +645,7 @@ export default function PlayPage({ settings, playerName, updateSettings, saveGam
             <>
               <div className="card coach-card">
                 <div className="card-head">
-                  <h2 className="card-title">Huấn luyện viên</h2>
+                  <h2 className="card-title">Huấn luyện viên · {coach.name}</h2>
                   <label className="switch" title="Bật/tắt nhận xét trực tiếp trong ván">
                     <input
                       type="checkbox"

@@ -6,6 +6,7 @@ import AnalyzePage from './pages/AnalyzePage';
 import LearnPage from './pages/LearnPage';
 import ProgressPage from './pages/ProgressPage';
 import { AnalyzeIcon, LearnIcon, PlayIcon, ProgressIcon } from './components/Icons';
+import { CoachContext, getCoach } from './lib/coaches';
 import type { GameRecord, ProgressState, ReviewSpeed, Settings } from './lib/types';
 
 type Tab = 'play' | 'analyze' | 'learn' | 'progress';
@@ -77,7 +78,10 @@ export default function App() {
     setAnalysisId(null);
   };
 
+  const coach = getCoach(progress.settings.coachId);
+
   return (
+    <CoachContext.Provider value={coach}>
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
@@ -131,6 +135,7 @@ export default function App() {
             progress={progress}
             lessonsTotal={LESSONS.length}
             onRename={(name) => setProgress((p) => ({ ...p, playerName: name }))}
+            onCoachChange={(coachId) => updateSettings({ coachId })}
             onOpenAnalysis={openAnalysis}
             onImport={(p) => {
               setProgress(p);
@@ -150,5 +155,6 @@ export default function App() {
         ))}
       </nav>
     </div>
+    </CoachContext.Provider>
   );
 }

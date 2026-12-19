@@ -101,6 +101,8 @@ export class Engine {
 
   private onLine(line: string) {
     if (line === 'uciok') {
+      // Sent once: clearing the hash before every search would throw away work shared between nearby positions.
+      this.worker?.postMessage('ucinewgame');
       this.worker?.postMessage('isready');
       return;
     }
@@ -175,7 +177,6 @@ export class Engine {
         this.worker.postMessage(`setoption name MultiPV value ${task.multipv}`);
         this.multipv = task.multipv;
       }
-      this.worker.postMessage('ucinewgame');
       this.worker.postMessage(`position fen ${task.fen}`);
       this.worker.postMessage(task.go);
       return;

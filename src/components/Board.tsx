@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
-import type { Arrow } from '../lib/types';
+import type { Arrow, Verdict } from '../lib/types';
+import VerdictIcon from './VerdictIcon';
 
 const GLYPH: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 
@@ -15,6 +16,8 @@ type Props = {
   lastMove?: { from: string; to: string } | null;
   arrows?: Arrow[];
   highlights?: string[];
+  /** Move-quality icon drawn on the corner of a square (like Chess.com), usually the last move's destination. */
+  moveBadge?: { square: string; verdict: Verdict } | null;
 };
 
 function centerOf(sq: string, orientation: 'w' | 'b'): [number, number] {
@@ -63,6 +66,7 @@ export default function Board({
   lastMove,
   arrows = [],
   highlights = [],
+  moveBadge = null,
 }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null);
@@ -260,6 +264,19 @@ export default function Board({
           );
         })}
       </svg>
+      {moveBadge && (() => {
+        const [cx, cy] = centerOf(moveBadge.square, orientation);
+        const col = cx - 0.5;
+        const row = cy - 0.5;
+        // Top-right corner of the square, kept inside the board on the edges.
+        const left = col === 7 ? `calc(100% - var(--badge))` : `calc(${(col + 1) * 12.5}% - var(--badge) * 0.62)`;
+        const top = row === 0 ? '0%' : `calc(${row * 12.5}% - var(--badge) * 0.38)`;
+        return (
+          <span key={`${moveBadge.square}-${moveBadge.verdict}`} className="move-badge" style={{ left, top }} aria-label={moveBadge.verdict}>
+            <VerdictIcon verdict={moveBadge.verdict} size="fluid" />
+          </span>
+        );
+      })()}
       {drag && dragPiece && (
         <span className={`piece drag-ghost ${dragPiece.color}`} style={{ left: `${drag.x}px`, top: `${drag.y}px` }}>
           {GLYPH[dragPiece.type]}

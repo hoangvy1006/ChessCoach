@@ -16,6 +16,7 @@ export function moodForVerdict(v: Verdict): CoachMood {
       return 'wise';
     case 'inaccuracy':
     case 'mistake':
+    case 'miss':
       return 'serious';
     case 'blunder':
       return 'shocked';

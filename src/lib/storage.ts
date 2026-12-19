@@ -1,4 +1,5 @@
 import type { GameRecord, ProgressState } from './types';
+import { DEFAULT_COACH, getCoach } from './coaches';
 
 const KEY = 'coachco.progress.v1';
 
@@ -13,6 +14,7 @@ export function defaultProgress(): ProgressState {
       botLevel: 1,
       side: 'w',
       reviewSpeed: 'fast',
+      coachId: DEFAULT_COACH,
     },
   };
 }
@@ -28,7 +30,11 @@ export function normalizeProgress(data: unknown): ProgressState {
     playerName: typeof d.playerName === 'string' && d.playerName.trim() ? d.playerName : base.playerName,
     games,
     lessons: d.lessons && typeof d.lessons === 'object' && !Array.isArray(d.lessons) ? d.lessons : {},
-    settings: { ...base.settings, ...(d.settings && typeof d.settings === 'object' ? d.settings : {}) },
+    settings: (() => {
+      const settings = { ...base.settings, ...(d.settings && typeof d.settings === 'object' ? d.settings : {}) };
+      settings.coachId = getCoach(settings.coachId).id;
+      return settings;
+    })(),
   };
 }
 

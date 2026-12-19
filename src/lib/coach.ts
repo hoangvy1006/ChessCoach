@@ -21,6 +21,7 @@ export const VERDICT_META: Record<Verdict, { label: string; vi: string; short: s
   good: { label: 'Good', vi: 'Nước tốt', short: 'Tốt', color: '#8aa86d' },
   inaccuracy: { label: 'Inaccuracy', vi: 'Nước không chính xác', short: 'Không chính xác', color: '#f7c631' },
   mistake: { label: 'Mistake', vi: 'Lỗi', short: 'Lỗi', color: '#ffa459' },
+  miss: { label: 'Miss', vi: 'Bỏ lỡ cơ hội', short: 'Bỏ lỡ', color: '#ee6b6e' },
   blunder: { label: 'Blunder', vi: 'Sai lầm lớn', short: 'Sai lầm lớn', color: '#e14b3c' },
   book: { label: 'Book', vi: 'Theo lý thuyết', short: 'Lý thuyết', color: '#c9a27a' },
   forced: { label: 'Forced', vi: 'Nước bắt buộc', short: 'Bắt buộc', color: '#9a9a9a' },
@@ -77,6 +78,25 @@ export function winPercent(whiteCp: number): number {
   const cp = clamp(whiteCp, -1000, 1000);
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
+
+/**
+ * Expected points (0..1) for the side whose point of view `cp` is in, following Chess.com's
+ * "Classification V2" idea: 1.00 always winning, 0.00 always losing, 0.50 even. Chess.com also uses the
+ * player's rating, which it does not publish, so this uses the rating-free win-percent curve above.
+ * A forced mate counts as 1.00 / 0.00.
+ */
+export function expectedPoints(cp: number): number {
+  if (isMateScore(cp)) return cp > 0 ? 1 : 0;
+  return winPercent(cp) / 100;
+}
+
+/** Upper limits of expected points lost per classification (Chess.com Help Center table). */
+export const EP_LIMITS = { excellent: 0.02, good: 0.05, inaccuracy: 0.1, mistake: 0.2 } as const;
+/** Expected-points bands used for "losing", "equal" and "winning" positions. */
+export const EP_LOSING = 0.3;
+export const EP_WINNING = 0.7;
+/** "Completely winning": a Brilliant move must not be needed to stay this far ahead. */
+export const EP_CRUSHING = 0.85;
 
 /** Vietnamese piece letters for SAN: N -> M, B -> T, R -> X, Q -> H, K -> V. */
 export function viSan(san: string): string {
@@ -185,6 +205,39 @@ function seeOnSquare(g: Chess, to: string, targetValue: number): number {
   return best;
 }
 
+/** Lightweight static exchange on every square: for the side to move, the best net material it can win
+ * by capturing a knight, bishop, rook or queen there (pawns ignored). Map square -> gain. */
+function captureOffers(fen: string | null): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!fen) return out;
+  const g = new Chess(fen);
+  for (const reply of g.moves({ verbose: true }) as Move[]) {
+    if (!reply.captured || reply.captured === 'p') continue;
+    const taken = PIECE_VALUE[reply.captured];
+    g.move({ from: reply.from, to: reply.to, promotion: reply.promotion });
+    const regain = seeOnSquare(g, reply.to, PIECE_VALUE[reply.piece]);
+    g.undo();
+    const gain = taken - regain;
+    if (gain > (out.get(reply.to) ?? 0)) out.set(reply.to, gain);
+  }
+  return out;
+}
+
+/** The same position with the other side to move (a "null move"), or null when that is not legal (in check). */
+function passTurn(fen: string): string | null {
+  try {
+    if (new Chess(fen).inCheck()) return null;
+    const parts = fen.split(' ');
+    parts[1] = parts[1] === 'w' ? 'b' : 'w';
+    parts[3] = '-';
+    const flipped = parts.join(' ');
+    new Chess(flipped);
+    return flipped;
+  } catch {
+    return null;
+  }
+}
+
 /** Convert a PV line score (side-to-move POV) to a white-POV centipawn-like number. */
 function lineScorePov(l: PVLine): number | null {
   if (l.mate !== null) {
@@ -225,10 +278,12 @@ export type MoveInput = {
   openingName: string | null;
   /** Destination square of the previous move (for recapture detection). */
   prevTo?: string | null;
+  /** Engine result for the position before the opponent's previous move (for "Miss" detection). */
+  evalPrev?: EvalResult | null;
 };
 
 export function analyzeMove(input: MoveInput): MoveAnalysis {
-  const { ply, move, fenBefore, fenAfter, evalBefore, evalAfter, isBook, onlyMove, openingName, prevTo } = input;
+  const { ply, move, fenBefore, fenAfter, evalBefore, evalAfter, isBook, onlyMove, openingName, prevTo, evalPrev } = input;
   const mover = move.color;
   const sign = mover === 'w' ? 1 : -1;
   const opp: Color = mover === 'w' ? 'b' : 'w';
@@ -249,35 +304,40 @@ export function analyzeMove(input: MoveInput): MoveAnalysis {
   const chosenIsBest = !!bestUci && chosenUci === bestUci;
   const matedBefore = moverBefore <= -(MATE_BASE - 1000);
 
-  // Gap between the best move and the second-best move (mover POV), in centipawns and in win probability.
+  // Expected points (Chess.com "Classification V2"): how much of the mover's winning chance the move gave away.
+  const epBefore = expectedPoints(moverBefore);
+  const epAfter = expectedPoints(moverAfter);
+  const epLoss = Math.max(0, epBefore - epAfter);
+  const nearBest = chosenIsBest || epLoss <= EP_LIMITS.excellent;
+
+  // Expected points of the second-best move (MultiPV line 2), mover POV.
+  let epSecond: number | null = null;
   let gap: number | null = null;
-  let winGap: number | null = null;
   if (evalBefore.lines.length >= 2) {
     const s1 = lineScorePov(evalBefore.lines[0]);
     const s2 = lineScorePov(evalBefore.lines[1]);
     if (s1 !== null && s2 !== null) {
       gap = s1 - s2;
-      const eff = (s: number) => (isMateScore(s) ? (s > 0 ? 1500 : -1500) : s);
-      winGap = winPercent(eff(s1)) - winPercent(eff(s2));
+      epSecond = expectedPoints(s2);
     }
   }
+  const epGap = epSecond === null ? null : expectedPoints(lineScorePov(evalBefore.lines[0]) ?? moverBefore) - epSecond;
 
-  // Sacrifice (Chess.com-style offer test, checked with static exchange evaluation):
-  // after the move, can the opponent capture a knight, bishop, rook or queen of the mover and come out
-  // at least 2 points ahead on that square, giving up more material than this move captured?
+  // Piece sacrifice (offer test checked with static exchange evaluation): after the move, can the
+  // opponent capture a knight, bishop, rook or queen of the mover and come out at least 2 points ahead
+  // on that square, giving up more material than this move captured? A piece that was already hanging
+  // before the move (and stays on its square) only counts when the move is critical (the only good move).
   let offerGain = 0;
-  if (chosenIsBest && !move.san.endsWith('#')) {
+  if (nearBest && !move.san.endsWith('#')) {
     try {
       const capturedByMove = move.captured ? PIECE_VALUE[move.captured] : 0;
-      const g = new Chess(fenAfter);
-      for (const reply of g.moves({ verbose: true }) as Move[]) {
-        if (!reply.captured || reply.captured === 'p') continue;
-        const taken = PIECE_VALUE[reply.captured];
-        g.move({ from: reply.from, to: reply.to, promotion: reply.promotion });
-        const regain = seeOnSquare(g, reply.to, PIECE_VALUE[reply.piece]);
-        g.undo();
-        const gain = taken - regain;
-        if (gain >= 2 && gain > capturedByMove && gain > offerGain) offerGain = gain;
+      const after = captureOffers(fenAfter);
+      const before = captureOffers(passTurn(fenBefore));
+      // Leaving an already-attacked piece where it stands only counts when this move is the only good one.
+      const critical = epGap !== null && epGap >= EP_LIMITS.inaccuracy;
+      for (const [sq, gain] of after) {
+        const already = sq === move.to || critical ? 0 : (before.get(sq) ?? 0);
+        if (gain >= 2 && gain > capturedByMove && gain > already && gain > offerGain) offerGain = gain;
       }
     } catch {
       offerGain = 0;
@@ -287,49 +347,49 @@ export function analyzeMove(input: MoveInput): MoveAnalysis {
 
   const isMateMove = move.san.endsWith('#');
   const isRecapture = !!move.captured && !!prevTo && move.to === prevTo;
-  let wasInCheck = false;
-  try {
-    wasInCheck = new Chess(fenBefore).inCheck();
-  } catch {
-    wasInCheck = false;
-  }
 
-  // Thresholds tuned on famous games (Opera, Immortal, Evergreen, Rotlewi-Rubinstein, Byrne-Fischer,
-  // Lasker-Thomas, Fischer-Spassky game 6, scholar's mate) with Stockfish Lite MultiPV 2 at 300 ms.
-  // Brilliant: best move, real sacrifice, not in check, still winning after it, and not already lost
-  // before it. If the mover was already clearly winning (>= +3.5), only a bigger offer (4+ points,
-  // such as an exchange or a rook) counts, so a loose knight move in a won game stays Great/Best.
+  // Brilliant (Chess.com): a good piece sacrifice that is the best or nearly best move; you are not in a
+  // bad position after it, and you would not be completely winning anyway without it.
   const isBrilliant =
-    chosenIsBest &&
-    !isMateMove &&
-    !wasInCheck &&
+    nearBest &&
     sacrifice &&
-    moverAfter >= 120 &&
-    moverBefore >= -300 &&
-    offerGain >= (moverBefore >= 350 ? 4 : 2);
-  // Great: best move that is far ahead of the second-best move in both centipawns and win chance,
-  // keeps the evaluation, and is not an immediate mate, a recapture or a check evasion.
+    !isMateMove &&
+    epAfter >= EP_LOSING &&
+    epSecond !== null &&
+    epSecond < EP_CRUSHING;
+
+  // Great (Chess.com): a move critical to the outcome — the only good move (every other move is at least a
+  // Mistake), which is how a losing position becomes equal or an equal one becomes winning.
+  // Our additions: obvious recaptures and moves that merely continue an already forced mate do not count.
+  const matingBefore = moverBefore >= MATE_BASE - 1000;
   const isGreat =
     chosenIsBest &&
     !isMateMove &&
     !isRecapture &&
-    !wasInCheck &&
-    loss <= 20 &&
-    gap !== null &&
-    gap >= 250 &&
-    winGap !== null &&
-    winGap >= 12;
+    !matingBefore &&
+    epGap !== null &&
+    epGap >= EP_LIMITS.inaccuracy;
+
+  // Miss (Chess.com): the opponent's last move was a mistake that handed you a winning position, and
+  // this move lets the chance slip (you are no longer winning).
+  let isMiss = false;
+  if (evalPrev && !chosenIsBest && epLoss > EP_LIMITS.good && epBefore >= EP_WINNING && epAfter < EP_WINNING) {
+    const epPrev = expectedPoints(evalToWhiteCp(evalPrev, opp) * sign);
+    isMiss = epBefore - epPrev >= EP_LIMITS.inaccuracy && epPrev < EP_WINNING;
+  }
 
   let verdict: Verdict;
   if (matedBefore) {
-    verdict = chosenIsBest ? 'best' : loss <= 15 ? 'good' : 'inaccuracy';
+    verdict = chosenIsBest ? 'best' : epLoss <= EP_LIMITS.excellent ? 'good' : 'inaccuracy';
   } else if (onlyMove) verdict = 'forced';
-  else if (isBook && loss <= 60) verdict = 'book';
-  else if (chosenIsBest) verdict = isBrilliant ? 'brilliant' : isGreat ? 'great' : 'best';
-  else if (loss <= 25) verdict = 'excellent';
-  else if (loss <= 55) verdict = 'good';
-  else if (loss <= 120) verdict = 'inaccuracy';
-  else if (loss <= 280) verdict = 'mistake';
+  else if (isBook && epLoss <= EP_LIMITS.good) verdict = 'book';
+  else if (isBrilliant) verdict = 'brilliant';
+  else if (chosenIsBest) verdict = isGreat ? 'great' : 'best';
+  else if (epLoss <= EP_LIMITS.excellent) verdict = 'excellent';
+  else if (epLoss <= EP_LIMITS.good) verdict = 'good';
+  else if (isMiss) verdict = 'miss';
+  else if (epLoss <= EP_LIMITS.inaccuracy) verdict = 'inaccuracy';
+  else if (epLoss <= EP_LIMITS.mistake) verdict = 'mistake';
   else verdict = 'blunder';
 
   // Best move + principal variation in SAN.
@@ -371,7 +431,7 @@ export function analyzeMove(input: MoveInput): MoveAnalysis {
   if (move.flags.includes('k') || move.flags.includes('q')) tags.push('castle');
   if (sacrifice) tags.push('sacrifice');
 
-  const severe = verdict === 'inaccuracy' || verdict === 'mistake' || verdict === 'blunder';
+  const severe = verdict === 'inaccuracy' || verdict === 'mistake' || verdict === 'blunder' || verdict === 'miss';
   const missedMate = moverBefore >= MATE_BASE - 1000 && moverBefore > 0 && moverAfter < MATE_BASE - 1000;
   const gotMated = !matedBefore && moverAfter <= -(MATE_BASE - 1000);
   if (missedMate) tags.push('missed-mate');
@@ -411,7 +471,7 @@ export function analyzeMove(input: MoveInput): MoveAnalysis {
 
   const vsan = viSan(move.san);
   const vbest = bestSan && bestSan !== move.san ? viSan(bestSan) : null;
-  const pawns = Math.max(0.1, Math.round(loss / 10) / 10).toFixed(1);
+  const pct = Math.max(1, Math.round(epLoss * 100));
   let comment = '';
 
   if (matedBefore) {
@@ -429,7 +489,7 @@ export function analyzeMove(input: MoveInput): MoveAnalysis {
     }`;
   } else if (verdict === 'great') {
     const d = goodDetail(move, phase);
-    comment = `Nước tuyệt vời (Great)! ${vsan}${d ? ` — ${d}` : ''}. Đây là nước tốt nhất và mạnh hơn hẳn mọi lựa chọn khác.`;
+    comment = `Nước tuyệt vời (Great)! ${vsan}${d ? ` — ${d}` : ''}. Đây là nước tốt duy nhất: mọi lựa chọn khác đều làm bạn mất nhiều cơ hội thắng.`;
   } else if (verdict === 'best') {
     const d = goodDetail(move, phase);
     comment = `Nước tốt nhất! ${vsan}${d ? ` — ${d}` : ''}.`;
@@ -439,19 +499,24 @@ export function analyzeMove(input: MoveInput): MoveAnalysis {
   } else if (verdict === 'good') {
     comment = `Nước tốt. ${vsan} hợp lý${vbest ? `, nhưng ${vbest} còn mạnh hơn đôi chút` : ''}.`;
   } else {
-    const word = verdict === 'inaccuracy' ? 'Không chính xác' : verdict === 'mistake' ? 'Lỗi' : 'Sai lầm lớn';
+    const word =
+      verdict === 'inaccuracy' ? 'Không chính xác' : verdict === 'mistake' ? 'Lỗi' : verdict === 'miss' ? 'Bỏ lỡ' : 'Sai lầm lớn';
     if (missedMate) {
       comment = `${word}! ${vsan} bỏ lỡ cơ hội chiếu hết.${vbest ? ` Nước đúng là ${vbest}.` : ''}`;
     } else if (gotMated) {
       comment = `${word}! ${vsan} cho phép đối thủ chiếu hết${replySan ? ` bằng ${viSan(replySan)}` : ''}.${
         vbest ? ` Cần đi ${vbest} để chống đỡ.` : ''
       }`;
+    } else if (verdict === 'miss') {
+      comment = `Bỏ lỡ cơ hội! Đối thủ vừa đi sai và trao cho bạn thế thắng, nhưng ${vsan} không tận dụng được (mất khoảng ${pct}% cơ hội thắng).${
+        vbest ? ` Nước đúng là ${vbest}.` : ''
+      }`;
     } else if (verdict === 'inaccuracy') {
-      comment = `Không chính xác. ${vsan} kém khoảng ${pawns} tốt so với nước tốt nhất${vbest ? ` là ${vbest}` : ''}.`;
+      comment = `Không chính xác. ${vsan} làm giảm khoảng ${pct}% cơ hội thắng so với nước tốt nhất${vbest ? ` là ${vbest}` : ''}.`;
     } else if (verdict === 'mistake') {
-      comment = `Lỗi! ${vsan} làm bạn mất khoảng ${pawns} tốt so với nước tốt nhất${vbest ? ` là ${vbest}` : ''}.`;
+      comment = `Lỗi! ${vsan} làm bạn mất khoảng ${pct}% cơ hội thắng so với nước tốt nhất${vbest ? ` là ${vbest}` : ''}.`;
     } else {
-      comment = `Sai lầm lớn! ${vsan} làm bạn mất khoảng ${pawns} tốt.${vbest ? ` Nước đúng là ${vbest}.` : ''}`;
+      comment = `Sai lầm lớn! ${vsan} làm bạn mất khoảng ${pct}% cơ hội thắng.${vbest ? ` Nước đúng là ${vbest}.` : ''}`;
     }
 
     if (!missedMate && !gotMated) {
@@ -493,6 +558,7 @@ function describeCounts(c: VerdictCounts): string {
   const parts: string[] = [];
   if (c.blunder) parts.push(`${c.blunder} sai lầm lớn`);
   if (c.mistake) parts.push(`${c.mistake} lỗi`);
+  if (c.miss) parts.push(`${c.miss} lần bỏ lỡ cơ hội`);
   if (c.inaccuracy) parts.push(`${c.inaccuracy} nước không chính xác`);
   if (!parts.length) return '';
   if (parts.length === 1) return parts[0];
@@ -534,6 +600,7 @@ export function reviewGame(
         onlyMove,
         openingName: bookName,
         prevTo: i > 0 ? moves[i - 1].to : null,
+        evalPrev: i > 0 ? evals[i - 1] : null,
       }),
     );
   }
@@ -554,7 +621,7 @@ export function reviewGame(
   const me = playerColor;
   const myAcc = accuracy[me];
   const myCounts = counts[me];
-  const errors = (myCounts.blunder ?? 0) + (myCounts.mistake ?? 0) + (myCounts.inaccuracy ?? 0);
+  const errors = (myCounts.blunder ?? 0) + (myCounts.mistake ?? 0) + (myCounts.miss ?? 0) + (myCounts.inaccuracy ?? 0);
   const advice: string[] = [];
 
   if (myAcc >= 90) advice.push(`Độ chính xác ${myAcc}% — rất xuất sắc! Bạn gần như không mắc lỗi.`);
@@ -580,7 +647,7 @@ export function reviewGame(
     advice.push(text[worst]);
   }
 
-  const myErrors = analyses.filter((a) => a.color === me && (a.verdict === 'blunder' || a.verdict === 'mistake'));
+  const myErrors = analyses.filter((a) => a.color === me && (a.verdict === 'blunder' || a.verdict === 'mistake' || a.verdict === 'miss'));
   if (myErrors.length) {
     const worstMove = myErrors.slice().sort((a, b) => b.loss - a.loss)[0];
     advice.push(

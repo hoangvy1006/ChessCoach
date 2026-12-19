@@ -166,12 +166,62 @@ notOk('isBookSequence unknown', isBookSequence(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4',
 }
 
 {
-  // Small loss from the best move -> "excellent" (not forced, not book).
+  // Expected points (Chess.com table): +0.30 -> +0.15 loses ~1.4% -> "excellent".
+  const before = ev({ cp: 30, bestMove: 'd2d4', pv: ['d2d4'], lines: [{ cp: 30, mate: null, pv: ['d2d4'] }] });
+  const after = ev({ cp: -15, bestMove: 'd7d5', pv: ['d7d5'], lines: [{ cp: -15, mate: null, pv: ['d7d5'] }] });
+  eq('near-best move verdict', analyzeMove(input(START, 'Nf3', before, after)).verdict, 'excellent');
+}
+
+{
+  // +0.30 -> +0.05 loses ~2.3% (> 0.02) -> "good".
   const before = ev({ cp: 30, bestMove: 'd2d4', pv: ['d2d4'], lines: [{ cp: 30, mate: null, pv: ['d2d4'] }] });
   const after = ev({ cp: -5, bestMove: 'd7d5', pv: ['d7d5'], lines: [{ cp: -5, mate: null, pv: ['d7d5'] }] });
-  const a = analyzeMove(input(START, 'Nf3', before, after));
-  // before: white +30; after (black POV -5) -> white +5; loss 25 -> excellent (boundary <= 25)
-  eq('near-best move verdict', a.verdict, 'excellent');
+  eq('small loss verdict', analyzeMove(input(START, 'Nf3', before, after)).verdict, 'good');
+}
+
+{
+  // In a won position a 2-pawn drop barely changes the winning chance: +9 -> +7 is not a mistake.
+  const before = ev({ cp: 900, bestMove: 'd2d4', pv: ['d2d4'], lines: [{ cp: 900, mate: null, pv: ['d2d4'] }] });
+  const after = ev({ cp: -700, bestMove: 'd7d5', pv: ['d7d5'], lines: [{ cp: -700, mate: null, pv: ['d7d5'] }] });
+  const v = analyzeMove(input(START, 'Nf3', before, after)).verdict;
+  ok('won position small drop is excellent/good', v === 'excellent' || v === 'good', v);
+}
+
+{
+  // From equal to clearly lost (+0.2 -> -3.0) is a blunder.
+  const before = ev({ cp: 20, bestMove: 'd2d4', pv: ['d2d4'], lines: [{ cp: 20, mate: null, pv: ['d2d4'] }] });
+  const after = ev({ cp: 300, bestMove: 'd7d5', pv: ['d7d5'], lines: [{ cp: 300, mate: null, pv: ['d7d5'] }] });
+  eq('equal to lost verdict', analyzeMove(input(START, 'Nf3', before, after)).verdict, 'blunder');
+}
+
+{
+  // Great: the best move keeps +2, every other move drops to equal (gap > 0.10 expected points).
+  const before = ev({
+    cp: 200,
+    bestMove: 'g1f3',
+    pv: ['g1f3'],
+    lines: [
+      { cp: 200, mate: null, pv: ['g1f3'] },
+      { cp: 0, mate: null, pv: ['d2d4'] },
+    ],
+  });
+  const after = ev({ cp: -200, bestMove: 'd7d5', pv: ['d7d5'], lines: [{ cp: -200, mate: null, pv: ['d7d5'] }] });
+  eq('only good move verdict', analyzeMove(input(START, 'Nf3', before, after)).verdict, 'great');
+}
+
+{
+  // Miss: the opponent's last move gave us +3 (from 0), and we let it slip back to +0.3.
+  const prev = ev({ cp: 0, bestMove: 'e7e5', pv: ['e7e5'], lines: [{ cp: 0, mate: null, pv: ['e7e5'] }] });
+  const before = ev({ cp: 300, bestMove: 'd2d4', pv: ['d2d4'], lines: [{ cp: 300, mate: null, pv: ['d2d4'] }] });
+  const after = ev({ cp: -30, bestMove: 'd7d5', pv: ['d7d5'], lines: [{ cp: -30, mate: null, pv: ['d7d5'] }] });
+  const a = analyzeMove(input(START, 'Nf3', before, after, { evalPrev: prev }));
+  eq('missed chance verdict', a.verdict, 'miss');
+  ok('miss comment', a.comment.startsWith('Bỏ lỡ cơ hội!'), a.comment);
+  // Same move without an opponent mistake before it is an ordinary mistake/blunder.
+  // (evalPrev is from the opponent's point of view: -300 for Black = White already +3 before.)
+  const alreadyWinning = ev({ cp: -300, bestMove: 'e7e5', pv: ['e7e5'], lines: [{ cp: -300, mate: null, pv: ['e7e5'] }] });
+  const plain = analyzeMove(input(START, 'Nf3', before, after, { evalPrev: alreadyWinning })).verdict;
+  ok('no miss without opponent error', plain === 'mistake' || plain === 'blunder', plain);
 }
 
 {
@@ -197,6 +247,7 @@ notOk('isBookSequence unknown', isBookSequence(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4',
     ['best', 'happy'],
     ['book', 'wise'],
     ['mistake', 'serious'],
+    ['miss', 'serious'],
     ['blunder', 'shocked'],
     ['forced', 'idle'],
   ];

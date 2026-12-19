@@ -5,6 +5,7 @@ import EvalBar from '../components/EvalBar';
 import CoachSpeech from '../components/CoachSpeech';
 import VerdictIcon from '../components/VerdictIcon';
 import { FlipIcon } from '../components/Icons';
+import { coachReaction, useCoach } from '../lib/coaches';
 import { moodForVerdict, summarySpeech } from '../lib/coachSpeech';
 import { analyzePosition } from '../lib/engine';
 import { MATE_BASE, VERDICT_META, evalToWhiteCp, formatScore, reviewGame, viSan } from '../lib/coach';
@@ -42,7 +43,7 @@ type Loaded = {
   playerColor: Color;
 };
 
-const VERDICT_ORDER: Verdict[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'blunder', 'forced'];
+const VERDICT_ORDER: Verdict[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder', 'forced'];
 
 function buildFromMoves(moves: Move[]): { positions: string[]; turns: Color[] } {
   const c = new Chess();
@@ -118,6 +119,7 @@ function pgnOf(ld: Loaded): string {
 }
 
 export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame, reviewSpeed, onSpeedChange, active }: Props) {
+  const coach = useCoach();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [analyses, setAnalyses] = useState<MoveAnalysis[] | null>(null);
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
@@ -732,7 +734,14 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
             <div className="board-row">
               <EvalBar score={evalNow} orientation={oriented} />
               <div className="board-holder">
-                <Board fen={viewFen} orientation={oriented} interactive={false} lastMove={lastMove} arrows={arrows} />
+                <Board
+                  fen={viewFen}
+                  orientation={oriented}
+                  interactive={false}
+                  lastMove={lastMove}
+                  arrows={arrows}
+                  moveBadge={cur ? { square: cur.to, verdict: cur.verdict } : null}
+                />
               </div>
             </div>
             <div className="board-controls nav-controls">
@@ -853,7 +862,10 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
                       <b>{VERDICT_META[cur.verdict].label}</b>
                       <span className="bubble-move">· {cur.viSan}</span>
                     </div>
-                    <p className="bubble-text">{cur.comment}</p>
+                    <p className="bubble-text">
+                      <span className="bubble-reaction">{coachReaction(coach, cur.verdict, cur.ply)} </span>
+                      {cur.comment}
+                    </p>
                     {cur.bestSan && cur.bestSan !== cur.san && (
                       <div className="bubble-best">
                         Nước tốt nhất: <b>{cur.bestViSan}</b>

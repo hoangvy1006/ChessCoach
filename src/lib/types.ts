@@ -8,6 +8,7 @@ export type Verdict =
   | 'good'
   | 'inaccuracy'
   | 'mistake'
+  | 'miss'
   | 'blunder'
   | 'book'
   | 'forced';
@@ -129,6 +130,8 @@ export type Settings = {
   botLevel: number;
   side: 'w' | 'b' | 'random';
   reviewSpeed: ReviewSpeed;
+  /** Selected coach persona (see lib/coaches.ts). */
+  coachId: string;
 };
 
 export type ProgressState = {

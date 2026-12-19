@@ -2,20 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import { VERDICT_META } from '../lib/coach';
 import { formatDate, normalizeProgress } from '../lib/storage';
 import { downloadText } from '../lib/download';
+import CoachPicker from '../components/CoachPicker';
+import type { CoachId } from '../lib/coaches';
 import type { ProgressState, Verdict, VerdictCounts } from '../lib/types';
 
 type Props = {
   progress: ProgressState;
   lessonsTotal: number;
   onRename: (name: string) => void;
+  onCoachChange: (id: CoachId) => void;
   onOpenAnalysis: (id: string) => void;
   onImport: (p: ProgressState) => void;
   onReset: () => void;
 };
 
-const VERDICT_ORDER: Verdict[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'blunder', 'forced'];
+const VERDICT_ORDER: Verdict[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder', 'forced'];
 
-export default function ProgressPage({ progress, lessonsTotal, onRename, onOpenAnalysis, onImport, onReset }: Props) {
+export default function ProgressPage({ progress, lessonsTotal, onRename, onCoachChange, onOpenAnalysis, onImport, onReset }: Props) {
   const [name, setName] = useState(progress.playerName);
   const [backupMsg, setBackupMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -119,6 +122,12 @@ export default function ProgressPage({ progress, lessonsTotal, onRename, onOpenA
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="card">
+        <h2 className="card-title">Huấn luyện viên</h2>
+        <p className="muted small">Mỗi huấn luyện viên có ngoại hình và cách nhận xét riêng. Đánh giá nước đi vẫn do cùng một engine thực hiện.</p>
+        <CoachPicker value={progress.settings.coachId} onChange={onCoachChange} />
       </div>
 
       <div className="stat-grid">
