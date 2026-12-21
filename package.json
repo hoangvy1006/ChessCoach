@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "esbuild scripts/test-coach.ts --bundle --platform=node --format=esm --outfile=scripts/.test-coach.mjs && node scripts/.test-coach.mjs",
     "eval:pgn": "esbuild scripts/eval-pgn.ts --bundle --platform=node --format=esm --external:stockfish --outfile=scripts/.eval-run.mjs && node scripts/.eval-run.mjs",
+    "eval:levels": "esbuild scripts/eval-levels.ts --bundle --platform=node --format=esm --external:stockfish --outfile=scripts/.eval-levels.mjs && node scripts/.eval-levels.mjs",
     "validate:lessons": "node scripts/validate-lessons.ts"
   },
   "dependencies": {

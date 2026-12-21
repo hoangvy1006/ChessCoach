@@ -14,12 +14,13 @@ export type BotLevel = {
   desc: string;
 };
 
+// Strength measured with `npm run eval:levels` (bot-vs-bot matches judged by full Stockfish).
 export const BOT_LEVELS: BotLevel[] = [
   { id: 0, name: 'Mới tập chơi', elo: '≈ 400', skill: 0, go: 'go depth 1', random: 0.45, desc: 'Hay đi nước ngẫu nhiên, thích hợp làm quen bàn cờ.' },
   { id: 1, name: 'Tập sự', elo: '≈ 800', skill: 3, go: 'go movetime 120', random: 0.12, desc: 'Biết ăn quân nhưng vẫn hay sơ hở.' },
-  { id: 2, name: 'Trung cấp', elo: '≈ 1200', skill: 7, go: 'go movetime 250', random: 0, desc: 'Đi chắc, trừng phạt được các lỗi cơ bản.' },
-  { id: 3, name: 'Khá', elo: '≈ 1600', skill: 12, go: 'go movetime 450', random: 0, desc: 'Tính toán tốt, cần bạn chơi tập trung.' },
-  { id: 4, name: 'Nâng cao', elo: '≈ 2000', skill: 16, go: 'go movetime 750', random: 0, desc: 'Rất mạnh, gần như không mắc lỗi.' },
+  { id: 2, name: 'Trung cấp', elo: '≈ 1200', skill: 4, go: 'go movetime 150', random: 0.02, desc: 'Biết phạt lỗi cơ bản nhưng thỉnh thoảng vẫn sơ hở.' },
+  { id: 3, name: 'Khá', elo: '≈ 1600', skill: 7, go: 'go movetime 250', random: 0, desc: 'Đi chắc, hiếm khi mất quân. Cần bạn chơi tập trung.' },
+  { id: 4, name: 'Nâng cao', elo: '≈ 2000', skill: 10, go: 'go movetime 350', random: 0, desc: 'Tính toán tốt, gần như không mắc lỗi lớn.' },
   { id: 5, name: 'Cao thủ', elo: '≈ 2500+', skill: 20, go: 'go depth 15', random: 0, desc: 'Stockfish hết công suất. Gần như bất khả chiến bại.' },
 ];
 
