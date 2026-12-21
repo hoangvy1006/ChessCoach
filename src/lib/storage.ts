@@ -1,5 +1,6 @@
 import type { GameRecord, ProgressState } from './types';
 import { DEFAULT_COACH, getCoach } from './coaches';
+import { normalizeDrills } from './drills';
 
 const KEY = 'coachco.progress.v1';
 
@@ -16,6 +17,7 @@ export function defaultProgress(): ProgressState {
       reviewSpeed: 'fast',
       coachId: DEFAULT_COACH,
     },
+    drills: [],
   };
 }
 
@@ -35,6 +37,7 @@ export function normalizeProgress(data: unknown): ProgressState {
       settings.coachId = getCoach(settings.coachId).id;
       return settings;
     })(),
+    drills: normalizeDrills(d.drills),
   };
 }
 

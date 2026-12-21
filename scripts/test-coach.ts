@@ -17,8 +17,9 @@ import {
 } from '../src/lib/coach.ts';
 import { moodForVerdict, summarySpeech } from '../src/lib/coachSpeech.ts';
 import { normalizeProgress } from '../src/lib/storage.ts';
+import { drillsFromReview, judgeDrillMove, mergeDrills, practiceQueue, recordAttempt } from '../src/lib/drills.ts';
 import { LESSONS } from '../src/data/lessons.ts';
-import type { EvalResult, ReviewSummary, Verdict } from '../src/lib/types.ts';
+import type { Drill, EvalResult, MoveAnalysis, ReviewSummary, Verdict } from '../src/lib/types.ts';
 
 let passed = 0;
 let failed = 0;
@@ -293,6 +294,72 @@ notOk('isBookSequence unknown', isBookSequence(['e4', 'e5', 'Qh5', 'Nc6', 'Bc4',
   eq('normalize merges settings', p.settings.botLevel, 3);
   eq('normalize keeps default evalBar', p.settings.evalBar, true);
   ok('normalize non-object lessons', !Array.isArray(normalizeProgress({ lessons: ['x'] }).lessons));
+}
+
+// ---------- mistake drills (Luyện sai lầm) ----------
+{
+  const c = new Chess();
+  const positions = [c.fen()];
+  for (const san of ['e4', 'e5', 'Nf3', 'Qh4', 'd3']) {
+    c.move(san);
+    positions.push(c.fen());
+  }
+  const base = (over: Partial<MoveAnalysis>): MoveAnalysis => ({
+    ply: 1, moveNumber: 1, color: 'w', san: 'e4', viSan: 'e4', uci: 'e2e4', from: 'e2', to: 'e4',
+    verdict: 'best', loss: 0, accuracy: 100, scoreBefore: 30, scoreAfter: 30,
+    bestSan: 'e4', bestViSan: 'e4', bestUci: 'e2e4', pvSan: ['e4'], comment: '', phase: 'opening', tags: [], ...over,
+  });
+  const analyses: MoveAnalysis[] = [
+    base({}),
+    base({ ply: 4, color: 'b', san: 'Qh4', uci: 'd8h4', verdict: 'blunder', bestSan: 'Nc6', bestUci: 'b8c6' }),
+    base({
+      ply: 5, moveNumber: 3, san: 'd3', uci: 'd2d3', verdict: 'miss', scoreBefore: 900, scoreAfter: 20,
+      bestSan: 'Nxh4', bestUci: 'f3h4', pvSan: ['Nxh4', 'Nc6'], comment: 'Bỏ lỡ cơ hội!',
+    }),
+    base({ ply: 3, moveNumber: 2, san: 'Nf3', uci: 'g1f3', verdict: 'inaccuracy', bestSan: 'Nc3', bestUci: 'b1c3' }),
+  ];
+  const t0 = new Date('2026-12-01T10:00:00Z');
+  const made = drillsFromReview(analyses, positions, 'w', { gameId: 'g1', title: 'Tập sự (≈ 800)', date: t0.toISOString() }, t0);
+  eq('drills: only the player\'s blunder/miss/mistake', made.length, 1);
+  const d = made[0];
+  eq('drills: position before the mistake', d.fen, positions[4]);
+  eq('drills: verdict kept', d.verdict, 'miss');
+  eq('drills: best move kept', d.bestUci, 'f3h4');
+  eq('drills: move number from review', d.source.moveNumber, 3);
+  eq('drills: due at once', d.due, t0.toISOString());
+
+  const again = drillsFromReview(analyses, positions, 'w', { gameId: 'g2', title: 'x', date: t0.toISOString() }, t0);
+  const practised = recordAttempt(d, true, t0);
+  const merged = mergeDrills([practised], again);
+  eq('drills: same mistake is not added twice', merged.added, 0);
+  eq('drills: practice history kept on merge', merged.drills[0].box, 1);
+
+  eq('drills: clean solve moves up a box', practised.box, 1);
+  eq('drills: box 1 comes back after a day', practised.due, new Date(t0.getTime() + 86400000).toISOString());
+  const failed = recordAttempt({ ...practised, box: 3 }, false, t0);
+  eq('drills: a failed drill drops to box 0', failed.box, 0);
+  eq('drills: a failed drill is due again at once', failed.due, t0.toISOString());
+  eq('drills: attempts counted', failed.attempts, 2);
+
+  const later: Drill = { ...d, id: 'later', due: '2027-01-01T00:00:00Z' };
+  const boxed: Drill = { ...d, id: 'boxed', box: 2, due: '2026-11-01T00:00:00Z' };
+  const queue = practiceQueue([later, boxed, d], 10, t0);
+  eq('drills: queue holds only due drills, lowest box first', queue.map((x) => x.id).join(','), `${d.id},boxed`);
+
+  eq('drills: best move accepted', judgeDrillMove(d, 'f3h4', null), 'best');
+  eq('drills: the move from the game is wrong', judgeDrillMove(d, 'd2d3', null), 'played');
+  eq('drills: other moves need the engine', judgeDrillMove(d, 'g2g3', null), null);
+  eq('drills: an alternative that keeps the advantage is good', judgeDrillMove(d, 'g2g3', ev({ cp: -880 })), 'good');
+  eq('drills: an alternative that throws it away is wrong', judgeDrillMove(d, 'g2g3', ev({ cp: -40 })), 'wrong');
+
+  const m = new Chess();
+  for (const san of ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6']) m.move(san);
+  const mateDrill: Drill = { ...d, id: 'mate', fen: m.fen(), bestUci: 'h5e5', playedUci: 'd2d3' };
+  eq('drills: any checkmate is accepted', judgeDrillMove(mateDrill, 'h5f7', null), 'best');
+
+  const restored = normalizeProgress({ drills: [d, { id: 'bad' }, null, { ...d, id: 'v', verdict: 'good' }] });
+  eq('drills: storage keeps only valid drills', restored.drills.map((x) => x.id).join(','), d.id);
+  eq('drills: missing drills become an empty list', normalizeProgress({}).drills.length, 0);
 }
 
 // ---------- lessons data ----------

@@ -5,15 +5,18 @@ import PlayPage from './pages/PlayPage';
 import AnalyzePage from './pages/AnalyzePage';
 import LearnPage from './pages/LearnPage';
 import ProgressPage from './pages/ProgressPage';
-import { AnalyzeIcon, LearnIcon, PlayIcon, ProgressIcon } from './components/Icons';
+import PracticePage from './pages/PracticePage';
+import { AnalyzeIcon, LearnIcon, PlayIcon, ProgressIcon, TargetIcon } from './components/Icons';
+import { drillStats, mergeDrills, recordAttempt } from './lib/drills';
 import { CoachContext, getCoach } from './lib/coaches';
-import type { GameRecord, ProgressState, ReviewSpeed, Settings } from './lib/types';
+import type { Drill, GameRecord, ProgressState, ReviewSpeed, Settings } from './lib/types';
 
-type Tab = 'play' | 'analyze' | 'learn' | 'progress';
+type Tab = 'play' | 'analyze' | 'practice' | 'learn' | 'progress';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'play', label: 'Chơi' },
   { id: 'analyze', label: 'Phân tích' },
+  { id: 'practice', label: 'Luyện tập' },
   { id: 'learn', label: 'Bài học' },
   { id: 'progress', label: 'Tiến bộ' },
 ];
@@ -24,6 +27,8 @@ function iconFor(id: Tab) {
       return <PlayIcon />;
     case 'analyze':
       return <AnalyzeIcon />;
+    case 'practice':
+      return <TargetIcon />;
     case 'learn':
       return <LearnIcon />;
     case 'progress':
@@ -73,12 +78,27 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
+  const addDrills = (list: Drill[]) => setProgress((p) => ({ ...p, drills: mergeDrills(p.drills, list).drills }));
+
+  const recordDrill = (id: string, clean: boolean) =>
+    setProgress((p) => ({ ...p, drills: p.drills.map((d) => (d.id === id ? recordAttempt(d, clean) : d)) }));
+
+  const removeDrill = (id: string) => setProgress((p) => ({ ...p, drills: p.drills.filter((d) => d.id !== id) }));
+
+  const goTab = (t: Tab) => {
+    setTab(t);
+    window.scrollTo({ top: 0 });
+  };
+
   const resetProgress = () => {
-    setProgress((p) => ({ ...p, games: [], lessons: {} }));
+    setProgress((p) => ({ ...p, games: [], lessons: {}, drills: [] }));
     setAnalysisId(null);
   };
 
   const coach = getCoach(progress.settings.coachId);
+  const dueDrills = drillStats(progress.drills).due;
+  const badge = (id: Tab) =>
+    id === 'practice' && dueDrills > 0 ? <span className="nav-badge" aria-label={`${dueDrills} thế cờ đến hạn`}>{dueDrills}</span> : null;
 
   return (
     <CoachContext.Provider value={coach}>
@@ -96,6 +116,7 @@ export default function App() {
             <button key={t.id} className={`nav-item ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
               {iconFor(t.id)}
               <span>{t.label}</span>
+              {badge(t.id)}
             </button>
           ))}
         </nav>
@@ -125,6 +146,16 @@ export default function App() {
             reviewSpeed={progress.settings.reviewSpeed}
             onSpeedChange={(s: ReviewSpeed) => updateSettings({ reviewSpeed: s })}
             active={tab === 'analyze'}
+            onDrills={addDrills}
+            onPractice={() => goTab('practice')}
+          />
+        </div>
+        <div className="page" hidden={tab !== 'practice'}>
+          <PracticePage
+            drills={progress.drills}
+            onAttempt={recordDrill}
+            onRemove={removeDrill}
+            onGoAnalyze={() => goTab('analyze')}
           />
         </div>
         <div className="page" hidden={tab !== 'learn'}>
@@ -151,6 +182,7 @@ export default function App() {
           <button key={t.id} className={`tab-item ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
             {iconFor(t.id)}
             <span>{t.label}</span>
+            {badge(t.id)}
           </button>
         ))}
       </nav>

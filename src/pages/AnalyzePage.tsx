@@ -11,9 +11,11 @@ import { analyzePosition } from '../lib/engine';
 import { MATE_BASE, VERDICT_META, evalToWhiteCp, formatScore, reviewGame, viSan } from '../lib/coach';
 import { formatDate } from '../lib/storage';
 import { downloadText } from '../lib/download';
+import { drillsFromReview } from '../lib/drills';
 import type {
   Arrow,
   Color,
+  Drill,
   EvalResult,
   GameRecord,
   MoveAnalysis,
@@ -30,6 +32,9 @@ type Props = {
   reviewSpeed: ReviewSpeed;
   onSpeedChange: (s: ReviewSpeed) => void;
   active: boolean;
+  /** Receives the player's blunders, misses and mistakes from a finished review, for "Luyện sai lầm". */
+  onDrills: (drills: Drill[]) => void;
+  onPractice: () => void;
 };
 
 type Loaded = {
@@ -118,11 +123,12 @@ function pgnOf(ld: Loaded): string {
   }
 }
 
-export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame, reviewSpeed, onSpeedChange, active }: Props) {
+export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame, reviewSpeed, onSpeedChange, active, onDrills, onPractice }: Props) {
   const coach = useCoach();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [analyses, setAnalyses] = useState<MoveAnalysis[] | null>(null);
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
+  const [drillCount, setDrillCount] = useState(0);
   const [evals, setEvals] = useState<(EvalResult | null)[]>([]);
   const [progressInfo, setProgressInfo] = useState({ done: 0, total: 0 });
   const [running, setRunning] = useState(false);
@@ -152,6 +158,8 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
   speedRef.current = reviewSpeed;
   const updateRef = useRef(onUpdateGame);
   updateRef.current = onUpdateGame;
+  const drillsRef = useRef(onDrills);
+  drillsRef.current = onDrills;
 
   const totalMoves = loaded?.moves.length ?? 0;
   totalMovesRef.current = totalMoves;
@@ -250,6 +258,7 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
     setSel(-1);
     setError(null);
     setOriented(input.playerColor);
+    setDrillCount(0);
     setRunning(true);
     setProgressInfo({ done: 0, total: n + 1 });
 
@@ -277,6 +286,13 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
     const { analyses: list, summary: sum } = reviewGame(input.moves, input.positions, results, input.playerColor);
     setAnalyses(list);
     setSummary(sum);
+    const drills = drillsFromReview(list, input.positions, input.playerColor, {
+      gameId: input.id,
+      title: input.title,
+      date: new Date().toISOString(),
+    });
+    setDrillCount(drills.length);
+    if (drills.length) drillsRef.current(drills);
     const me = input.playerColor;
     const opp: Color = me === 'w' ? 'b' : 'w';
     if (input.id) {
@@ -842,6 +858,16 @@ export default function AnalyzePage({ selectedId, games, onSelect, onUpdateGame,
                     </div>
                   ))}
                 </div>
+                {drillCount > 0 && (
+                  <div className="summary-drills">
+                    <span>
+                      {drillCount} thế cờ bạn đi sai trong ván này đã được đưa vào <b>Luyện sai lầm</b>.
+                    </span>
+                    <button className="btn btn-green btn-sm" onClick={onPractice}>
+                      Luyện ngay
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

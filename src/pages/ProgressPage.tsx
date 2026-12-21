@@ -56,7 +56,7 @@ export default function ProgressPage({ progress, lessonsTotal, onRename, onCoach
   }
 
   function reset() {
-    if (window.confirm('Xóa toàn bộ ván đã chơi, kết quả phân tích và tiến độ bài học trên máy này?')) onReset();
+    if (window.confirm('Xóa toàn bộ ván đã chơi, kết quả phân tích, tiến độ bài học và các thế cờ luyện sai lầm trên máy này?')) onReset();
   }
 
   function exportBackup() {

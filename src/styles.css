@@ -2315,3 +2315,174 @@ h3 {
     animation: none;
   }
 }
+
+/* ---------- Luyện sai lầm ---------- */
+.feedback-box.hint {
+  background: rgba(247, 198, 49, 0.12);
+  border: 1px solid rgba(247, 198, 49, 0.45);
+  color: #f6e2a6;
+}
+
+.drill-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.drill-explain {
+  background: var(--panel-2);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.drill-explain p {
+  margin: 0;
+}
+
+.drill-explain p + p {
+  margin-top: 6px;
+}
+
+.drill-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.drill-stat {
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drill-stat b {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.drill-stat span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.drill-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.drill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drill-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.drill-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.drill-row-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.drill-box {
+  display: flex;
+  gap: 3px;
+}
+
+.drill-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--panel-2);
+}
+
+.drill-pip.on {
+  background: #81b64c;
+}
+
+.drill-due {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 64px;
+  text-align: right;
+}
+
+.drill-due.mastered {
+  color: #96bc4b;
+}
+
+@media (max-width: 640px) {
+  .drill-box {
+    display: none;
+  }
+  .drill-stat b {
+    font-size: 22px;
+  }
+}
+
+.summary-drills {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(129, 182, 76, 0.12);
+  border: 1px solid rgba(129, 182, 76, 0.4);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.nav-item,
+.tab-item {
+  position: relative;
+}
+
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #e14b3c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.tab-item .nav-badge {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 6px);
+  margin: 0;
+  min-width: 17px;
+  height: 17px;
+  line-height: 17px;
+  font-size: 11px;
+  padding: 0 4px;
+}

@@ -134,9 +134,40 @@ export type Settings = {
   coachId: string;
 };
 
+/** A position where the player went wrong, kept for spaced-repetition practice ("Luyện sai lầm"). */
+export type Drill = {
+  id: string;
+  /** Position before the mistake; the player is to move. */
+  fen: string;
+  color: Color;
+  verdict: 'blunder' | 'miss' | 'mistake';
+  playedSan: string;
+  playedUci: string;
+  bestSan: string;
+  bestUci: string;
+  /** Best line in SAN, starting with the best move. */
+  pvSan: string[];
+  /** White-POV score with the best move (mate mapped near +-10000). */
+  bestScore: number;
+  /** White-POV score after the move that was actually played. */
+  playedScore: number;
+  /** Coach comment from the game review. */
+  comment: string;
+  source: { gameId: string | null; title: string; moveNumber: number; date: string };
+  /** Leitner box: 0 = new or just failed; higher boxes come back less often. */
+  box: number;
+  /** When the drill is next due (ISO time). */
+  due: string;
+  attempts: number;
+  correct: number;
+  lastResult?: 'ok' | 'fail';
+  createdAt: string;
+};
+
 export type ProgressState = {
   playerName: string;
   games: GameRecord[];
   lessons: Record<string, { done: boolean; completedAt?: string }>;
   settings: Settings;
+  drills: Drill[];
 };
