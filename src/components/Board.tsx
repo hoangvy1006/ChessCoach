@@ -1,11 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Move, type Square } from 'chess.js';
 import type { Arrow, Verdict } from '../lib/types';
+import Piece, { type PieceType } from './Piece';
 import VerdictIcon from './VerdictIcon';
 
-const GLYPH: Record<string, string> = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-
 export type Promo = 'q' | 'r' | 'b' | 'n';
+
+type BoardPiece = { type: PieceType; color: 'w' | 'b' };
+type Capture = BoardPiece & { id: number; square: string };
+const FX_BITS = [0, 1, 2, 3, 4, 5, 6, 7];
+
+function piecesOf(chess: Chess): Map<string, BoardPiece> {
+  const map = new Map<string, BoardPiece>();
+  for (const row of chess.board()) {
+    for (const p of row) if (p) map.set(p.square, { type: p.type as PieceType, color: p.color });
+  }
+  return map;
+}
+
+/** When one piece leaves the board in a single move, return its square and kind (a capture, including en passant). */
+function capturedPiece(prev: Map<string, BoardPiece>, next: Map<string, BoardPiece>): { square: string } & BoardPiece | null {
+  if (prev.size - next.size !== 1) return null;
+  const count = (map: Map<string, BoardPiece>) => {
+    const c: Record<string, number> = {};
+    for (const p of map.values()) c[p.color + p.type] = (c[p.color + p.type] ?? 0) + 1;
+    return c;
+  };
+  const before = count(prev);
+  const after = count(next);
+  for (const [square, p] of prev) {
+    const key = p.color + p.type;
+    const now = next.get(square);
+    const goneFromSquare = !now || now.type !== p.type || now.color !== p.color;
+    if (goneFromSquare && (before[key] ?? 0) - (after[key] ?? 0) === 1) return { square, ...p };
+  }
+  return null;
+}
 export type BoardMove = { from: string; to: string; promotion?: Promo };
 
 type Props = {
@@ -70,6 +100,10 @@ export default function Board({
 }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [promo, setPromo] = useState<{ from: string; to: string } | null>(null);
+  const [capture, setCapture] = useState<Capture | null>(null);
+  const prevPieces = useRef<Map<string, BoardPiece> | null>(null);
+  const captureId = useRef(0);
+  const captureTimer = useRef<number | null>(null);
   // Piece being dragged with the mouse or a finger: position in board pixels and the square under it.
   const [drag, setDrag] = useState<{ from: string; x: number; y: number; over: string | null } | null>(null);
   const dragRef = useRef<{ from: string; pointerId: number; startX: number; startY: number; active: boolean } | null>(null);
@@ -89,6 +123,29 @@ export default function Board({
     setDrag(null);
     dragRef.current = null;
   }, [fen]);
+
+  // Play a short capture effect on the square where a piece was just taken.
+  useEffect(() => {
+    if (!chess) return;
+    const next = piecesOf(chess);
+    const prev = prevPieces.current;
+    prevPieces.current = next;
+    const lost = prev ? capturedPiece(prev, next) : null;
+    if (!lost) return;
+    const id = ++captureId.current;
+    setCapture({ id, ...lost });
+    if (captureTimer.current) window.clearTimeout(captureTimer.current);
+    captureTimer.current = window.setTimeout(() => {
+      setCapture((c) => (c && c.id === id ? null : c));
+    }, 900);
+  }, [chess]);
+
+  useEffect(
+    () => () => {
+      if (captureTimer.current) window.clearTimeout(captureTimer.current);
+    },
+    [],
+  );
 
   const legalForSelected = useMemo<Move[]>(() => {
     if (!chess || !selected) return [];
@@ -231,7 +288,7 @@ export default function Board({
         <div key={sq} className={cls.join(' ')} data-square={sq}>
           {col === 0 && <span className="coord coord-rank">{rank}</span>}
           {row === 7 && <span className="coord coord-file">{String.fromCharCode(97 + file)}</span>}
-          {p && <span className={`piece ${p.color}`}>{GLYPH[p.type]}</span>}
+          {p && <Piece type={p.type} color={p.color} />}
         </div>,
       );
     }
@@ -277,9 +334,30 @@ export default function Board({
           </span>
         );
       })()}
+      {capture && (() => {
+        const [cx, cy] = centerOf(capture.square, orientation);
+        return (
+          <div
+            key={capture.id}
+            className={`capture-fx fx-${capture.type}`}
+            style={{ left: `${cx * 12.5}%`, top: `${cy * 12.5}%` }}
+            aria-hidden="true"
+          >
+            <span className="fx-ring" />
+            <span className="fx-piece">
+              <Piece type={capture.type} color={capture.color} />
+            </span>
+            <span className="fx-bits">
+              {FX_BITS.map((i) => (
+                <span key={i} className="fx-bit" />
+              ))}
+            </span>
+          </div>
+        );
+      })()}
       {drag && dragPiece && (
-        <span className={`piece drag-ghost ${dragPiece.color}`} style={{ left: `${drag.x}px`, top: `${drag.y}px` }}>
-          {GLYPH[dragPiece.type]}
+        <span className="drag-ghost" style={{ left: `${drag.x}px`, top: `${drag.y}px` }}>
+          <Piece type={dragPiece.type} color={dragPiece.color} />
         </span>
       )}
       {promo && (
@@ -298,7 +376,7 @@ export default function Board({
                     onMove?.({ from: cur.from, to: cur.to, promotion: p });
                   }}
                 >
-                  <span className={`piece ${promoColor}`}>{GLYPH[p]}</span>
+                  <Piece type={p} color={promoColor} />
                 </button>
               ))}
             </div>

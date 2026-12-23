@@ -51,7 +51,8 @@ type Loaded = {
 const VERDICT_ORDER: Verdict[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder', 'forced'];
 
 function buildFromMoves(moves: Move[]): { positions: string[]; turns: Color[] } {
-  const c = new Chess();
+  // moves[0].before is the starting position, so PGNs with a [FEN] header work too.
+  const c = new Chess(moves[0].before);
   const positions = [c.fen()];
   const turns: Color[] = [c.turn()];
   for (const m of moves) {
