@@ -2,6 +2,25 @@
   "name": "coach-co",
   "private": true,
   "version": "1.0.0",
+  "description": "Coach Cờ — ứng dụng web chơi, phân tích và học cờ vua tiếng Việt, chạy hoàn toàn trên trình duyệt với Stockfish 19 Lite (WASM).",
+  "license": "MIT",
+  "homepage": "https://hoangvy1006.github.io/ChessCoach/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hoangvy1006/ChessCoach.git"
+  },
+  "author": "hoangvy1006",
+  "keywords": [
+    "chess",
+    "stockfish",
+    "react",
+    "typescript",
+    "vite",
+    "wasm"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

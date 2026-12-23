@@ -16,6 +16,8 @@ graphify-out/
 # Local tool folders
 .freebuff/
 .cloud-attachments/
+.claude/
+skills-lock.json
 
 # OS files
 .DS_Store
